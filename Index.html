@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="id"><head><base target="_top"><meta charset="utf-8"><?!= css ?></head><body>
+<header><h1 id="nama">Memuat...</h1><p id="slogan"></p><p id="info" style="font-size:.85rem"></p></header>
+<main>
+<nav><button data-tab="katalog">Katalog</button><button class="alt" data-tab="booking">Booking</button><button class="alt" data-tab="cek">Cek Antrean</button><a class="btn hide" id="lnkAdmin" target="_top" rel="noopener">Admin</a></nav>
+<section id="katalog"><input id="cari" type="search" placeholder="Cari layanan..." aria-label="Cari layanan"><div class="grid" id="list"></div></section>
+<section id="booking" class="hide">
+ <form id="form" class="card">
+  <label>Nama</label><input name="nama" required maxlength="80">
+  <label>Nomor WhatsApp</label><input name="whatsapp" required inputmode="tel" placeholder="08xxxxxxxxxx">
+  <label>Layanan</label><select name="layanan_id" required></select>
+  <label>Tanggal servis</label><input type="date" name="tanggal" required>
+  <label>Barang / unit yang diservis</label><input name="barang" maxlength="100" placeholder="mis. TV 32 inci, kulkas 2 pintu (sebutkan merek)">
+  <label>Keluhan</label><textarea name="keluhan" rows="3" maxlength="500"></textarea>
+  <label>Alamat rumah (lokasi servis)</label><textarea name="alamat" rows="3" maxlength="300" required placeholder="Jl. Melati No. 5, RT 02/RW 03, Kel. ..., Kec. ..., Kota"></textarea>
+  <label>Patokan (opsional)</label><input name="patokan" maxlength="100" placeholder="mis. pagar hijau, depan warung">
+  <label>Titik lokasi di peta (opsional)</label>
+  <div class="row"><button type="button" class="alt" id="btnLok">Bagikan lokasi saya</button><span class="muted" id="infoLok"></span></div>
+  <input name="lokasi" id="lokasi" maxlength="300" placeholder="atau tempel tautan Google Maps" style="margin-top:8px">
+  <p class="muted">Alamat hanya dipakai teknisi untuk datang ke rumah Anda.</p>
+  <div class="msg" id="err"></div><button>Ambil Nomor Antrean</button>
+ </form>
+ <div id="hasil" class="card hide"></div>
+</section>
+<section id="cek" class="hide"><div class="card"><label>Kode booking</label>
+ <div class="row"><input id="kode" class="grow" aria-label="Kode booking" placeholder="S1A2B3C"><button id="btnCek">Cek</button></div><div id="status"></div></div></section>
+</main>
+<script>
+var D;
+function $(s){return document.querySelector(s)}
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
+function rp(n){return 'Rp'+Number(n||0).toLocaleString('id-ID')}
+function call(fn,args,ok,fail){var r=google.script.run.withSuccessHandler(ok).withFailureHandler(function(e){(fail||alert)(e.message)});r[fn].apply(r,args)}
+function tab(t){['katalog','booking','cek'].forEach(function(i){$('#'+i).classList.toggle('hide',i!==t)});
+ document.querySelectorAll('nav button').forEach(function(b){b.classList.toggle('alt',b.dataset.tab!==t)})}
+document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){tab(b.dataset.tab)}});
+function pilih(id){$('[name=layanan_id]').value=id;tab('booking')}
+call('getPublicData',[],function(d){D=d;var u=d.usaha;
+ $('#nama').textContent=u.nama_usaha;$('#slogan').textContent=u.slogan;$('#info').textContent=u.alamat+' • '+u.jam_buka;
+ $('#list').innerHTML=d.layanan.map(function(l){return '<div class="card"><span class="icon" aria-hidden="true">'+esc(String(l.nama).charAt(0))+'</span><span class="muted">'+esc(l.kategori)+'</span><h3>'+esc(l.nama)+'</h3><div>'+esc(l.deskripsi)+'</div><div class="price">Mulai '+rp(l.harga)+'</div><div class="muted">Estimasi '+esc(l.estimasi)+'</div><button data-id="'+esc(l.id)+'">Booking</button></div>'}).join('')||'<p>Belum ada layanan.</p>';
+ document.querySelectorAll('#list button').forEach(function(b){b.onclick=function(){pilih(b.dataset.id)}});
+ $('[name=layanan_id]').innerHTML='<option value="">- pilih -</option>'+d.layanan.map(function(l){return '<option value="'+esc(l.id)+'">'+esc(l.nama)+' ('+rp(l.harga)+')</option>'}).join('');
+ if(d.url){$('#lnkAdmin').href=d.url+'?page=admin';$('#lnkAdmin').classList.remove('hide')}
+ var t=$('[name=tanggal]');t.min=t.value=d.hariIni;
+});
+$('#form').onsubmit=function(e){e.preventDefault();var f=e.target,btn=f.querySelector('button'),d={};
+ new FormData(f).forEach(function(v,k){d[k]=v});btn.disabled=true;$('#err').textContent='';
+ call('createBooking',[d],function(b){btn.disabled=false;
+  var teks='Halo '+D.usaha.nama_usaha+', saya sudah booking.\nKode: '+b.kode+'\nAntrean: '+b.no_antrean+' ('+b.tanggal+')\nNama: '+b.nama+'\nLayanan: '+b.layanan+'\nBarang: '+(b.barang||'-')+'\nKeluhan: '+(b.keluhan||'-')+'\nAlamat: '+b.alamat+(b.patokan?' (patokan: '+b.patokan+')':'')+(b.lokasi?'\nPeta: '+(b.lokasi.indexOf('http')===0?b.lokasi:'https://www.google.com/maps?q='+b.lokasi):'');
+  $('#hasil').innerHTML='<h3>Booking tersimpan</h3><div>Nomor antrean Anda</div><div class="num">'+esc(b.no_antrean)+'</div><p>Kode booking: <b>'+esc(b.kode)+'</b> (simpan untuk cek status)<br>Tanggal: '+esc(b.tanggal)+'</p><div class="row"><a class="btn wa" target="_blank" href="https://wa.me/'+esc(D.usaha.whatsapp)+'?text='+encodeURIComponent(teks)+'">Konfirmasi via WhatsApp</a><button class="alt" id="lagi">Booking lagi</button></div>';
+  f.classList.add('hide');$('#hasil').classList.remove('hide');
+  $('#lagi').onclick=function(){f.reset();f.tanggal.value=D.hariIni;f.classList.remove('hide');$('#hasil').classList.add('hide')};
+ },function(m){btn.disabled=false;$('#err').textContent=m});
+};
+$('#btnLok').onclick=function(){var i=$('#infoLok');
+ if(!navigator.geolocation){i.textContent='Perangkat tidak mendukung. Tempel tautan Google Maps.';return}
+ i.textContent='Mencari lokasi...';
+ navigator.geolocation.getCurrentPosition(function(p){$('#lokasi').value=p.coords.latitude.toFixed(6)+','+p.coords.longitude.toFixed(6);i.textContent='Lokasi tersimpan (akurasi ±'+Math.round(p.coords.accuracy)+' m)'},
+  function(){i.textContent='Tidak bisa mengambil lokasi. Isi alamat saja atau tempel tautan Google Maps.'},{enableHighAccuracy:true,timeout:15000})};
+$('#cari').oninput=function(){var q=this.value.toLowerCase();document.querySelectorAll('#list .card').forEach(function(c){c.classList.toggle('hide',c.textContent.toLowerCase().indexOf(q)<0)})};
+function langkah(s){var l=['Menunggu','Dikonfirmasi','Dikerjakan','Selesai','Diambil'],n=l.indexOf(s);return n<0?'':'<div class="steps">'+l.map(function(x,i){return '<div class="'+(i<=n?'on':'')+'">'+x+'</div>'}).join('')+'</div>'}
+$('#btnCek').onclick=function(){$('#status').textContent='Mencari...';
+ call('checkBooking',[$('#kode').value],function(b){$('#status').innerHTML='<p><span class="badge s-'+esc(b.status)+'">'+esc(b.status)+'</span></p>'+langkah(b.status)+'<div class="num">No. '+esc(b.no)+'</div><p>'+esc(b.layanan)+' • '+esc(b.tanggal)+'<br>Antrean di depan Anda: <b>'+esc(b.di_depan)+'</b><br>Sedang dikerjakan: <b>'+esc(b.sedang.join(', ')||'-')+'</b></p>'+(b.balasan?'<div class="reply"><b>Balasan admin</b> <span class="muted">'+esc(b.balasan_waktu)+'</span><p>'+esc(b.balasan)+'</p></div>':'')+'<a class="btn wa" target="_blank" href="https://wa.me/'+esc(D.usaha.whatsapp)+'?text='+encodeURIComponent('Halo admin, saya ingin bertanya soal booking '+b.kode+'.')+'">Chat admin</a>'},
+ function(m){$('#status').innerHTML='<div class="msg">'+esc(m)+'</div>'})};
+</script></body></html>

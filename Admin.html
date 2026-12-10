@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="id"><head><base target="_top"><meta charset="utf-8"><?!= css ?></head><body>
+<header><h1>Panel Admin</h1><p id="nama"></p><p><a id="lnkHome" target="_top" rel="noopener" style="color:#fff;font-weight:600">← Ke halaman pelanggan</a></p></header>
+<main>
+<form id="login" class="card"><label>PIN admin</label><input type="password" id="pin" inputmode="numeric" required><div class="msg" id="err"></div><button>Masuk</button></form>
+<div id="app" class="hide">
+ <div class="grid" id="ringkas" style="margin-bottom:12px"></div>
+ <nav><button data-tab="antrean">Antrean</button><button data-tab="nota">Nota</button><button data-tab="layanan">Layanan</button><button data-tab="lapor">Laporan</button><button data-tab="atur">Pengaturan</button><button class="alt" id="muat">Muat ulang</button><button class="alt" id="keluar">Keluar</button></nav>
+ <section id="antrean">
+  <details class="card"><summary>+ Tambah pelanggan datang langsung</summary><form id="fWalk">
+   <label>Nama</label><input name="nama" required><label>WhatsApp (opsional)</label><input name="whatsapp">
+   <label>Layanan</label><select name="layanan_id" required></select><label>Barang</label><input name="barang"><label>Keluhan</label><input name="keluhan"><label>Alamat rumah</label><input name="alamat"><label>Patokan</label><input name="patokan"><p><button>Masukkan antrean</button></p></form></details>
+  <form id="fEdit" class="card hide"><h3 id="judulEdit">Ubah antrean</h3><input type="hidden" name="kode">
+   <label>Tanggal</label><input type="date" name="tanggal" required><label>Nama</label><input name="nama" required><label>WhatsApp</label><input name="whatsapp">
+   <label>Layanan</label><select name="layanan_id"></select><label>Barang</label><input name="barang"><label>Keluhan</label><input name="keluhan">
+   <label>Alamat rumah</label><textarea name="alamat" rows="2"></textarea><label>Patokan</label><input name="patokan"><label>Lokasi (koordinat atau tautan Google Maps)</label><input name="lokasi">
+   <p class="row"><button>Simpan perubahan</button><button type="button" class="alt" id="batalEdit">Batal</button></p></form>
+  <div class="card row"><input type="date" id="fTgl" class="grow"><select id="fSt" class="grow"></select><input id="fCari" class="grow" placeholder="Cari nama / kode"><button class="alt" id="semua">Semua tanggal</button></div>
+  <div id="daftar"></div>
+ </section>
+ <section id="nota" class="hide">
+  <form id="fNota" class="card"><h3 id="judulNota">Nota baru</h3>
+   <label>Nama pelanggan</label><input name="nama"><label>WhatsApp</label><input name="whatsapp">
+   <label>Item jasa / sparepart (nama, jumlah, harga satuan)</label><div id="items"></div><button type="button" class="alt" id="tambah">+ Item</button>
+   <div class="row"><div class="grow"><label>Diskon (Rp)</label><input type="number" min="0" name="diskon" value="0"></div><div class="grow"><label>Dibayar (Rp)</label><input type="number" min="0" name="dibayar" value="0"></div><div class="grow"><label>Metode</label><select name="metode"><option>Tunai</option><option>Transfer</option><option>QRIS</option></select></div></div>
+   <p class="price" id="total"></p><div class="row"><button>Simpan nota</button><button type="button" class="alt" id="baru">Kosongkan</button></div></form>
+  <div class="card"><h3>Riwayat nota</h3><table id="riwayat"></table></div>
+ </section>
+ <section id="layanan" class="hide"><form id="fLay" class="card"><input type="hidden" name="id">
+   <label>Nama</label><input name="nama" required><label>Kategori</label><input name="kategori"><label>Deskripsi</label><textarea name="deskripsi"></textarea><label>Harga mulai</label><input type="number" min="0" name="harga"><label>Estimasi</label><input name="estimasi"><label>Tampil di katalog</label><select name="aktif"><option>ya</option><option>tidak</option></select><p class="row"><button>Simpan layanan</button><button type="reset" class="alt" id="resetLay">Baru</button></p></form>
+  <div class="card"><table id="tLay"></table></div></section>
+ <section id="atur" class="hide"><form id="fAtur" class="card">
+   <label>Nama usaha</label><input name="nama_usaha"><label>Slogan</label><input name="slogan"><label>WhatsApp admin</label><input name="whatsapp"><label>Alamat</label><input name="alamat"><label>Jam buka</label><input name="jam_buka"><label>Catatan di nota</label><input name="catatan_nota"><p><button>Simpan</button></p></form>
+   <form id="fPin" class="card"><h3>Ganti PIN admin</h3><label>PIN lama</label><input type="password" name="lama" inputmode="numeric" autocomplete="off" required><label>PIN baru (4-8 angka)</label><input type="password" name="baru" inputmode="numeric" autocomplete="off" pattern="[0-9]{4,8}" required><p><button>Ganti PIN</button></p></form></section>
+ <section id="lapor" class="hide"><div class="card"><label>Bulan</label><input type="month" id="lBulan"><p class="muted">Dihitung dari 500 antrean dan 300 nota terakhir.</p></div><div id="lHasil"></div></section>
+</div>
+<div id="cetak" class="card hide"></div>
+</main>
+<script>
+var T='',D,edit={},aktifTab='antrean';
+google.script.run.withSuccessHandler(function(d){if(d.url)$('#lnkHome').href=d.url;if(!D)$('#nama').textContent=d.usaha.nama_usaha}).withFailureHandler(function(){}).getPublicData();
+function $(s){return document.querySelector(s)}
+function $$(s){return Array.prototype.slice.call(document.querySelectorAll(s))}
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
+function rp(n){return 'Rp'+Number(n||0).toLocaleString('id-ID')}
+function call(fn,args,ok,fail){var r=google.script.run.withSuccessHandler(ok).withFailureHandler(function(e){
+ if(e.message.indexOf('SESI_HABIS')>=0){alert('Sesi habis, silakan masuk lagi.');keluar();return}(fail||alert)(e.message)});r[fn].apply(r,args)}
+function data(f){var d={};new FormData(f).forEach(function(v,k){d[k]=v});return d}
+function isi(f,o){Object.keys(o).forEach(function(k){if(f.elements[k])f.elements[k].value=o[k]})}
+function kirim(form,fn,args,ok){var b=form.querySelector('button');b.disabled=true;call(fn,args,function(x){b.disabled=false;ok(x)},function(m){b.disabled=false;alert(m)})}
+function tab(t){aktifTab=t;['antrean','nota','layanan','lapor','atur'].forEach(function(i){$('#'+i).classList.toggle('hide',i!==t)});$$('nav [data-tab]').forEach(function(b){b.classList.toggle('alt',b.dataset.tab!==t)});$('#cetak').classList.add('hide')}
+function keluar(){T='';$('#app').classList.add('hide');$('#cetak').classList.add('hide');$('#login').classList.remove('hide')}
+function muat(done){call('adminData',[T],function(d){var awal=!D;D=d;render(awal);if(done)done()})}
+function render(awal){
+ $('#nama').textContent=D.usaha.nama_usaha;var r=D.ringkas;
+ $('#ringkas').innerHTML=[['Antrean hari ini',r.antrean],['Sedang dikerjakan',r.proses],['Nilai nota hari ini',rp(r.omzet)],['Belum dibayar',rp(r.piutang)]].map(function(x){return '<div class="card"><span class="muted">'+x[0]+'</span><div class="price">'+esc(x[1])+'</div></div>'}).join('');
+ var opsi=D.layanan.map(function(l){return '<option value="'+esc(l.id)+'">'+esc(l.nama)+'</option>'}).join('');$('#fWalk [name=layanan_id]').innerHTML=opsi;$('#fEdit [name=layanan_id]').innerHTML=opsi;
+ if(awal){$('#fTgl').value=D.hariIni;$('#fSt').innerHTML='<option value="">Semua status</option>'+D.status.map(function(s){return '<option>'+s+'</option>'}).join('');isi($('#fAtur'),D.usaha);$('#lBulan').value=D.hariIni.slice(0,7)}
+ antrean();laporan();
+ $('#riwayat').innerHTML=D.nota.slice().reverse().map(function(n){return '<tr><td><b>'+esc(n.no_nota)+'</b><br>'+esc(n.nama)+'</td><td>'+rp(n.total)+'<br><span class="badge s-'+esc(String(n.status_bayar).split(' ')[0])+'">'+esc(n.status_bayar)+'</span></td><td class="r"><button class="alt" data-edit="'+esc(n.no_nota)+'">Ubah</button> <button data-cetak="'+esc(n.no_nota)+'">Lihat</button> <button class="alt" data-hnota="'+esc(n.no_nota)+'">Hapus</button></td></tr>'}).join('');
+ $$('[data-edit]').forEach(function(b){b.onclick=function(){bukaNota(cari(b.dataset.edit))}});
+ $$('[data-cetak]').forEach(function(b){b.onclick=function(){lihat(cari(b.dataset.cetak))}});
+ $$('[data-hnota]').forEach(function(b){b.onclick=function(){if(confirm('Hapus nota '+b.dataset.hnota+'? Tidak bisa dibatalkan.'))call('deleteNota',[T,b.dataset.hnota],function(){muat()})}});
+ $('#tLay').innerHTML=D.layanan.map(function(l,i){return '<tr><td>'+esc(l.nama)+'<br><span class="muted">'+rp(l.harga)+' • tampil: '+esc(l.aktif)+'</span></td><td class="r"><button class="alt" data-lay="'+i+'">Ubah</button> <button class="alt" data-hlay="'+esc(l.id)+'">Hapus</button></td></tr>'}).join('');
+ $$('[data-lay]').forEach(function(b){b.onclick=function(){isi($('#fLay'),D.layanan[b.dataset.lay]);scrollTo(0,0)}});
+ $$('[data-hlay]').forEach(function(b){b.onclick=function(){if(confirm('Hapus layanan ini dari katalog? Antrean dan nota lama tidak terpengaruh.'))call('deleteLayanan',[T,b.dataset.hlay],function(){muat()})}});
+}
+function cari(no){return D.nota.filter(function(n){return n.no_nota===no})[0]}
+function antrean(){
+ var tg=$('#fTgl').value,st=$('#fSt').value,q=$('#fCari').value.toLowerCase();
+ var l=D.antrean.filter(function(a){return(!tg||a.tanggal===tg)&&(!st||a.status===st)&&(a.nama+' '+a.kode).toLowerCase().indexOf(q)>=0})
+  .sort(function(a,b){return a.tanggal.localeCompare(b.tanggal)||a.no_antrean-b.no_antrean});
+ $('#daftar').innerHTML=l.map(function(a){
+  var pesan='Halo '+a.nama+', servis '+a.layanan+' (kode '+a.kode+', antrean '+a.no_antrean+') berstatus: '+a.status+'.'+(a.catatan?'\nCatatan: '+a.catatan:'')+'\n- '+D.usaha.nama_usaha;
+  return '<div class="card" data-kode="'+esc(a.kode)+'"><div class="row"><span class="num">'+esc(a.no_antrean)+'</span><div class="grow"><b>'+esc(a.nama)+'</b> <span class="badge s-'+esc(a.status)+'">'+esc(a.status)+'</span><br><span class="muted">'+esc(a.kode)+' • '+esc(a.tanggal)+' • '+esc(a.layanan)+'</span></div></div><p>'+esc(a.barang)+(a.keluhan?' — '+esc(a.keluhan):'')+'</p>'+alamatBox(a)+'<div class="row"><select class="grow">'+D.status.map(function(s){return '<option'+(s===a.status?' selected':'')+'>'+s+'</option>'}).join('')+'</select><input class="grow" placeholder="Catatan teknisi" value="'+esc(a.catatan)+'"><button data-a="simpan">Simpan</button><button class="alt" data-a="nota">Nota</button><button class="alt" data-a="ubah">Ubah</button><button class="alt" data-a="hapus">Hapus</button>'+(a.whatsapp?'<a class="btn wa" target="_blank" href="https://wa.me/'+esc(a.whatsapp)+'?text='+encodeURIComponent(pesan)+'">WA</a>':'')+'</div>'+kotakBalas(a)+'</div>'}).join('')||'<p class="muted">Tidak ada antrean.</p>';
+ pasangBalas();
+ $$('#daftar [data-a]').forEach(function(b){b.onclick=function(){var c=b.closest('[data-kode]'),a=D.antrean.filter(function(x){return x.kode===c.dataset.kode})[0];
+  if(b.dataset.a==='ubah'){ubah(a);return}if(b.dataset.a==='hapus'){hapusAntrean(a);return}if(b.dataset.a==='simpan'){b.disabled=true;call('updateStatus',[T,a.kode,c.querySelector('select').value,c.querySelector('input').value],function(){muat()},function(m){b.disabled=false;alert(m)})}
+  else{var n=D.nota.filter(function(x){return x.kode===a.kode})[0];if(n)bukaNota(n);else{var s=D.layanan.filter(function(x){return x.nama===a.layanan})[0];bukaNota({kode:a.kode,nama:a.nama,whatsapp:a.whatsapp,item:JSON.stringify([{nama:a.layanan,qty:1,harga:s?s.harga:0}])})}}}});
+}
+function peta(a){if(a.lokasi)return a.lokasi.indexOf('https://')===0?a.lokasi:'https://www.google.com/maps?q='+encodeURIComponent(a.lokasi);return a.alamat?'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(a.alamat):''}
+function alamatBox(a){if(!a.alamat&&!a.lokasi)return '';var u=peta(a);return '<div class="reply"><b>Alamat servis</b><p>'+esc(a.alamat)+(a.patokan?'<br><span class="muted">Patokan: '+esc(a.patokan)+'</span>':'')+'</p>'+(u?'<a class="btn alt" target="_blank" rel="noopener" href="'+esc(u)+'">Buka di peta</a>':'')+'</div>'}
+var CEPAT=[['Terima booking','Booking Anda sudah kami terima. Silakan datang sesuai jadwal.'],['Minta foto','Boleh kirim foto barang, merek, dan tipenya?'],['Estimasi biaya','Hasil pengecekan: kerusakan pada ... dengan estimasi biaya Rp... Apakah dilanjutkan?'],['Sudah selesai','Servis sudah selesai dan barang bisa diambil.']];
+function kotakBalas(a){return '<label>Balasan untuk pelanggan'+(a.balasan_waktu?' <span class="muted">(tersimpan '+esc(a.balasan_waktu)+')</span>':'')+'</label><div class="row" style="margin-bottom:8px">'+CEPAT.map(function(c,i){return '<button type="button" class="alt" data-cepat="'+i+'">'+c[0]+'</button>'}).join('')+'</div><textarea class="balas" rows="3" maxlength="500" placeholder="Tulis balasan...">'+esc(a.balasan)+'</textarea><div class="row" style="margin-top:8px"><button data-kirim="simpan">Simpan balasan</button>'+(a.whatsapp?'<a class="btn wa" target="_blank" data-kirim="wa">Balas via WhatsApp</a>':'')+'<span class="muted info"></span></div>'}
+function pasangBalas(){$$('#daftar [data-kode]').forEach(function(c){
+ var a=D.antrean.filter(function(x){return x.kode===c.dataset.kode})[0],t=c.querySelector('.balas'),w=c.querySelector('[data-kirim=wa]'),b=c.querySelector('[data-kirim=simpan]'),info=c.querySelector('.info');
+ function tautan(){if(!w)return;if(t.value.trim())w.href='https://wa.me/'+a.whatsapp+'?text='+encodeURIComponent('Halo '+a.nama+' (kode '+a.kode+'),\n'+t.value.trim()+'\n- '+D.usaha.nama_usaha);else w.removeAttribute('href')}
+ function simpan(){b.disabled=true;info.textContent='Menyimpan...';call('replyBooking',[T,a.kode,t.value],function(r){b.disabled=false;a.balasan=r.balasan;a.balasan_waktu=r.balasan_waktu;info.textContent='Balasan tersimpan'},function(m){b.disabled=false;info.textContent='';alert(m)})}
+ t.oninput=function(){info.textContent='';tautan()};tautan();b.onclick=simpan;
+ if(w)w.onclick=function(){if(!t.value.trim()){alert('Tulis balasan dulu.');return false}simpan()};
+ c.querySelectorAll('[data-cepat]').forEach(function(x){x.onclick=function(){t.value=CEPAT[x.dataset.cepat][1];info.textContent='';tautan();t.focus()}});
+})}
+function ubah(a){var f=$('#fEdit');f.reset();isi(f,a);var s=D.layanan.filter(function(l){return l.nama===a.layanan})[0];if(s)f.elements.layanan_id.value=s.id;f.elements.kode.value=a.kode;$('#judulEdit').textContent='Ubah antrean '+a.kode;f.classList.remove('hide');f.scrollIntoView()}
+function hapusAntrean(a){if(!confirm('Hapus antrean '+a.nama+' ('+a.kode+')? Tidak bisa dibatalkan.'))return;call('deleteAntrean',[T,a.kode],function(){muat()})}
+function laporan(){var b=$('#lBulan').value||D.hariIni.slice(0,7),tot=0,bayar=0,sisa=0,per={};
+ var N=D.nota.filter(function(n){return String(n.tanggal).indexOf(b)===0}),A=D.antrean.filter(function(x){return String(x.tanggal).indexOf(b)===0});
+ N.forEach(function(n){var t=+n.total||0,p=+n.dibayar||0;tot+=t;bayar+=Math.min(p,t);sisa+=Math.max(0,t-p);var it=[];try{it=JSON.parse(n.item||'[]')}catch(e){}it.forEach(function(i){var o=per[i.nama]=per[i.nama]||{q:0,r:0};o.q+=+i.qty||0;o.r+=(+i.qty||0)*(+i.harga||0)})});
+ var top=Object.keys(per).sort(function(x,y){return per[y].r-per[x].r}).slice(0,10);
+ $('#lHasil').innerHTML='<div class="grid" style="margin-bottom:12px">'+[['Jumlah nota',N.length],['Nilai nota',rp(tot)],['Uang diterima',rp(bayar)],['Belum dibayar',rp(sisa)]].map(function(x){return '<div class="card"><span class="muted">'+x[0]+'</span><div class="price">'+esc(x[1])+'</div></div>'}).join('')+'</div>'
+ +'<div class="card"><h3>Antrean bulan ini: '+A.length+'</h3><p>'+D.status.map(function(s){return '<span class="badge s-'+s+'">'+s+' '+A.filter(function(x){return x.status===s}).length+'</span>'}).join(' ')+'</p></div>'
+ +'<div class="card"><h3>Jasa dan sparepart terlaris</h3><table>'+(top.map(function(k){return '<tr><td>'+esc(k)+'</td><td class="r">'+per[k].q+'x</td><td class="r">'+rp(per[k].r)+'</td></tr>'}).join('')||'<tr><td class="muted">Belum ada nota bulan ini.</td></tr>')+'</table></div>'}
+$('#fEdit').onsubmit=function(e){e.preventDefault();var f=e.target,d=data(f);kirim(f,'editBooking',[T,d.kode,d],function(){f.classList.add('hide');muat()})};
+$('#batalEdit').onclick=function(){$('#fEdit').classList.add('hide')};
+$('#lBulan').oninput=laporan;
+$('#fPin').onsubmit=function(e){e.preventDefault();var f=e.target,d=data(f);kirim(f,'changePin',[T,d.lama,d.baru],function(){alert('PIN berhasil diganti. Pakai PIN baru saat masuk berikutnya.');f.reset()})};
+function baris(i){i=i||{nama:'',qty:1,harga:0};var d=document.createElement('div');d.className='row item';d.style.marginBottom='6px';
+ d.innerHTML='<input class="grow" placeholder="Nama" value="'+esc(i.nama)+'"><input type="number" min="1" style="width:70px" value="'+esc(i.qty)+'"><input type="number" min="0" style="width:120px" value="'+esc(i.harga)+'"><button type="button" class="alt">×</button>';
+ d.querySelector('button').onclick=function(){d.remove();hitung()};$('#items').appendChild(d)}
+function items(){return $$('.item').map(function(d){var i=d.querySelectorAll('input');return{nama:i[0].value,qty:+i[1].value,harga:+i[2].value}})}
+function hitung(){var s=items().reduce(function(a,i){return a+i.qty*i.harga},0),f=$('#fNota'),t=Math.max(0,s-f.diskon.value),k=f.dibayar.value-t;$('#total').textContent='Total '+rp(t)+(k>=0?' • Kembali '+rp(k):' • Kurang '+rp(-k))}
+function bukaNota(n){var f=$('#fNota');f.reset();edit={kode:n.kode||'',no_nota:n.no_nota||''};isi(f,n);$('#items').innerHTML='';(n.item?JSON.parse(n.item):[null]).forEach(baris);$('#judulNota').textContent=n.no_nota?'Ubah '+n.no_nota:'Nota baru'+(n.kode?' untuk '+n.kode:'');hitung();tab('nota');scrollTo(0,0)}
+function lihat(n){var u=D.usaha,it=JSON.parse(n.item),sisa=n.total-n.dibayar;
+ var teks='*'+u.nama_usaha+'*\nNota '+n.no_nota+' ('+n.tanggal+')\nPelanggan: '+n.nama+'\n'+it.map(function(i){return '- '+i.nama+' x'+i.qty+' = '+rp(i.qty*i.harga)}).join('\n')+'\nDiskon: '+rp(n.diskon)+'\n*Total: '+rp(n.total)+'*\nDibayar: '+rp(n.dibayar)+' ('+n.status_bayar+')\n'+u.catatan_nota;
+ var c=$('#cetak');c.innerHTML='<h3>'+esc(u.nama_usaha)+'</h3><div class="muted">'+esc(u.alamat)+'<br>WA '+esc(u.whatsapp)+'</div><p>'+esc(n.no_nota)+' • '+esc(n.tanggal)+'<br>Pelanggan: '+esc(n.nama)+(n.kode?'<br>Kode servis: '+esc(n.kode):'')+'</p><table>'+it.map(function(i){return '<tr><td>'+esc(i.nama)+'<br>'+esc(i.qty)+' × '+rp(i.harga)+'</td><td class="r">'+rp(i.qty*i.harga)+'</td></tr>'}).join('')+[['Subtotal',n.subtotal],['Diskon',n.diskon],['TOTAL',n.total],['Dibayar ('+n.metode+')',n.dibayar],[sisa>0?'Kurang':'Kembali',Math.abs(sisa)]].map(function(x){return '<tr><td>'+esc(x[0])+'</td><td class="r">'+rp(x[1])+'</td></tr>'}).join('')+'</table><p><b>'+esc(n.status_bayar)+'</b><br>'+esc(u.catatan_nota)+'</p><div class="row noprint"><button id="print">Cetak / PDF</button>'+(n.whatsapp?'<a class="btn wa" target="_blank" href="https://wa.me/'+esc(n.whatsapp)+'?text='+encodeURIComponent(teks)+'">Kirim WA</a>':'')+'<button class="alt" id="tutup">Tutup</button></div>';
+ c.classList.remove('hide');$('#print').onclick=function(){window.print()};$('#tutup').onclick=function(){c.classList.add('hide')};c.scrollIntoView()}
+$('#login').onsubmit=function(e){e.preventDefault();$('#err').textContent='';var b=e.target.querySelector('button');b.disabled=true;
+ function gagal(m){b.disabled=false;$('#err').textContent=m}
+ call('login',[$('#pin').value],function(t){T=t;D=null;$('#pin').value='';muat(function(){b.disabled=false;$('#login').classList.add('hide');$('#app').classList.remove('hide');bukaNota({});tab('antrean')})},gagal)};
+$$('nav [data-tab]').forEach(function(b){b.onclick=function(){tab(b.dataset.tab)}});
+$('#muat').onclick=function(){muat()};$('#keluar').onclick=function(){call('logout',[T],function(){});keluar()};
+['#fTgl','#fSt','#fCari'].forEach(function(s){$(s).oninput=antrean});$('#semua').onclick=function(){$('#fTgl').value='';antrean()};
+$('#tambah').onclick=function(){baris()};$('#baru').onclick=function(){bukaNota({})};$('#fNota').oninput=hitung;
+$('#fNota').onsubmit=function(e){e.preventDefault();var d=data(e.target);d.item=items();d.kode=edit.kode;d.no_nota=edit.no_nota;
+ var b=e.target.querySelector('button:not([type])');b.disabled=true;call('saveNota',[T,d],function(n){b.disabled=false;muat(function(){bukaNota({});lihat(n)})},function(m){b.disabled=false;alert(m)})};
+$('#fWalk').onsubmit=function(e){e.preventDefault();var f=e.target;kirim(f,'adminAddBooking',[T,data(f)],function(b){alert('Nomor antrean '+b.no_antrean);f.reset();muat()})};
+$('#fLay').onsubmit=function(e){e.preventDefault();var f=e.target;var b=f.querySelector('button');b.disabled=true;call('saveLayanan',[T,data(f)],function(){b.disabled=false;f.reset();f.elements.id.value='';muat()},function(m){b.disabled=false;alert(m)})};
+$('#resetLay').onclick=function(){$('#fLay').elements.id.value=''};
+$('#fAtur').onsubmit=function(e){e.preventDefault();kirim(e.target,'saveSettings',[T,data(e.target)],function(){alert('Tersimpan');muat()})};
+</script></body></html>
